@@ -218,7 +218,7 @@ def infer_v2full(config, ckpt_path: Path, ext: dict, args, device: torch.device)
         checkpoint = torch.load(ckpt_path, map_location=device, weights_only=False)
     except TypeError:
         checkpoint = torch.load(ckpt_path, map_location=device)
-    cfg, audio_in_anchor, mask_missing_anchor, audio_refine, use_missing_token = apply_checkpoint_model_config_missing(config, checkpoint)
+    cfg, audio_in_anchor, mask_missing_anchor, audio_refine, audio_logit_blend, use_missing_token = apply_checkpoint_model_config_missing(config, checkpoint)
 
     intent_names = [INTENT_NAMES[i] for i in sorted(INTENT_NAMES)]
     scene_names = [SCENE_ID_TO_NAME[i] for i in sorted(SCENE_ID_TO_NAME)]
@@ -233,7 +233,8 @@ def infer_v2full(config, ckpt_path: Path, ext: dict, args, device: torch.device)
     model = build_model_missing(cfg, len(label_encoder.classes_), num_intent_classes=len(intent_names),
                                 num_scene_classes=len(scene_names), joint_class_names=label_encoder.classes_.tolist(),
                                 audio_in_anchor=audio_in_anchor, mask_missing_anchor=mask_missing_anchor,
-                                audio_refine=audio_refine, use_missing_token=use_missing_token).to(device)
+                                audio_refine=audio_refine, audio_logit_blend=audio_logit_blend,
+                                use_missing_token=use_missing_token).to(device)
     model.load_state_dict(checkpoint["model_state_dict"])
     loader = make_loader_missing(features, y_test, ext["intent_labels"], ext["scene_labels"], presence, args.batch_size, False)
     criteria = build_criteria()

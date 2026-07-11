@@ -58,6 +58,8 @@ def parse_args() -> argparse.Namespace:
     # V2-full：给 audio 一条类比 gesture 的专属强化通路（readout + intent 头 + logit blend + aux loss）。
     parser.add_argument("--audio-refine", action="store_true",
                         help="(V2-full) add audio-specific refinement head (analogous to gesture), with symmetric aux loss")
+    parser.add_argument("--audio-logit-blend", type=float, default=0.30,
+                        help="structural blend strength for audio auxiliary intent logits into final intent logits")
     parser.add_argument("--audio-intent-aux-weight", type=float, default=0.25,
                         help="aux loss weight for audio_intent_head (mirrors gesture_intent_aux_weight=0.25)")
     # 消融：关闭显式缺失表示（缺失退回零填充、support 门控不做 presence 归零），用于 leave-one-out。
@@ -184,7 +186,8 @@ def evaluate_missing(model, loader, criteria: dict, device: torch.device, config
 
 
 def train_missing(config, audio_in_anchor: bool = False, scaler_mode: str = "present_only", mask_missing_anchor: bool = False,
-                  audio_refine: bool = False, audio_intent_aux_weight: float = 0.25, use_missing_token: bool = True) -> Path:
+                  audio_refine: bool = False, audio_logit_blend: float = 0.30,
+                  audio_intent_aux_weight: float = 0.25, use_missing_token: bool = True) -> Path:
     set_seed(config.seed)
     run_dir = ensure_dir(config.output_dir / get_run_id())
     # audio_refine=False 时强制 aux 权重为 0（V2-full 关闭时不引入任何 audio aux 监督）。
@@ -196,6 +199,7 @@ def train_missing(config, audio_in_anchor: bool = False, scaler_mode: str = "pre
             "scaler_mode": scaler_mode,
             "mask_missing_anchor": mask_missing_anchor,
             "audio_refine": audio_refine,
+            "audio_logit_blend": audio_logit_blend,
             "audio_intent_aux_weight": effective_audio_aux,
             "use_missing_token": use_missing_token,
         }),
@@ -252,6 +256,7 @@ def train_missing(config, audio_in_anchor: bool = False, scaler_mode: str = "pre
         audio_in_anchor=audio_in_anchor,
         mask_missing_anchor=mask_missing_anchor,
         audio_refine=audio_refine,
+        audio_logit_blend=audio_logit_blend,
         use_missing_token=use_missing_token,
     ).to(device)
     criteria = {
@@ -355,7 +360,15 @@ def train_missing(config, audio_in_anchor: bool = False, scaler_mode: str = "pre
             torch.save(
                 {
                     "model_state_dict": model.state_dict(),
-                    "model_config": model_config_dict_missing(config, len(label_encoder.classes_), audio_in_anchor, mask_missing_anchor, audio_refine, use_missing_token),
+                    "model_config": model_config_dict_missing(
+                        config,
+                        len(label_encoder.classes_),
+                        audio_in_anchor,
+                        mask_missing_anchor,
+                        audio_refine,
+                        audio_logit_blend,
+                        use_missing_token,
+                    ),
                     "best_epoch": best_epoch,
                     "best_val_acc": best_val_joint_acc,
                     "best_val_joint_acc": best_val_joint_acc,
@@ -397,11 +410,20 @@ def train_missing(config, audio_in_anchor: bool = False, scaler_mode: str = "pre
         "class_names": joint_class_names,
         "intent_names": intent_names,
         "scene_names": scene_names,
-        "model_config": model_config_dict_missing(config, len(label_encoder.classes_), audio_in_anchor, mask_missing_anchor, audio_refine, use_missing_token),
+        "model_config": model_config_dict_missing(
+            config,
+            len(label_encoder.classes_),
+            audio_in_anchor,
+            mask_missing_anchor,
+            audio_refine,
+            audio_logit_blend,
+            use_missing_token,
+        ),
         "audio_in_anchor": bool(audio_in_anchor),
         "scaler_mode": scaler_mode,
         "mask_missing_anchor": bool(mask_missing_anchor),
         "audio_refine": bool(audio_refine),
+        "audio_logit_blend": float(audio_logit_blend),
         "use_missing_token": bool(use_missing_token),
         "audio_intent_aux_weight": float(effective_audio_aux),
         "selection_rule": (
@@ -434,7 +456,8 @@ def main() -> None:
         no_early_stop=args.no_early_stop,
     )
     train_missing(config, audio_in_anchor=args.audio_in_anchor, scaler_mode=args.scaler, mask_missing_anchor=args.mask_missing_anchor,
-                  audio_refine=args.audio_refine, audio_intent_aux_weight=args.audio_intent_aux_weight,
+                  audio_refine=args.audio_refine, audio_logit_blend=args.audio_logit_blend,
+                  audio_intent_aux_weight=args.audio_intent_aux_weight,
                   use_missing_token=args.use_missing_token)
 
 

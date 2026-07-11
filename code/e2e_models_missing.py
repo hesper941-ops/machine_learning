@@ -367,6 +367,7 @@ def build_model_missing(
     audio_in_anchor: bool = False,
     mask_missing_anchor: bool = False,
     audio_refine: bool = False,
+    audio_logit_blend: float = 0.30,
     use_missing_token: bool = True,
 ) -> nn.Module:
     if config.model != "baseline":
@@ -391,6 +392,7 @@ def build_model_missing(
         audio_in_anchor=audio_in_anchor,
         mask_missing_anchor=mask_missing_anchor,
         audio_refine=audio_refine,
+        audio_logit_blend=audio_logit_blend,
         use_missing_token=use_missing_token,
     )
 
@@ -401,6 +403,7 @@ def model_config_dict_missing(
     audio_in_anchor: bool,
     mask_missing_anchor: bool = False,
     audio_refine: bool = False,
+    audio_logit_blend: float = 0.30,
     use_missing_token: bool = True,
 ) -> Dict[str, Any]:
     base = model_config_dict(config, num_classes)
@@ -410,6 +413,7 @@ def model_config_dict_missing(
             "audio_in_anchor": bool(audio_in_anchor),
             "mask_missing_anchor": bool(mask_missing_anchor),
             "audio_refine": bool(audio_refine),
+            "audio_logit_blend": float(audio_logit_blend),
             "missing_token_init_std": 0.02,
             "disable_random_drop": True,
         }

@@ -34,15 +34,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--features-dir", default=None)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--audio-logit-blend", type=float, default=0.30,
+                        help="fallback structural blend strength for audio auxiliary intent logits when checkpoint has no model_config")
     return parser.parse_args()
 
 
-def apply_checkpoint_model_config_missing(config, checkpoint: dict) -> tuple:
+def apply_checkpoint_model_config_missing(config, checkpoint: dict, audio_logit_blend: float = 0.30) -> tuple:
     """从 checkpoint 恢复 E2EConfig 已有字段，并单独返回 audio_in_anchor（不属于 frozen config）。"""
     model_config = checkpoint.get("model_config")
     if not model_config:
         print("[warn] checkpoint has no model_config; falling back to command-line/default model parameters")
-        return config, False, False, False, True
+        return config, False, False, False, float(audio_logit_blend), True
     new_config = replace(
         config,
         model=model_config.get("model", config.model),
@@ -70,11 +72,12 @@ def apply_checkpoint_model_config_missing(config, checkpoint: dict) -> tuple:
     audio_in_anchor = bool(model_config.get("audio_in_anchor", False))
     mask_missing_anchor = bool(model_config.get("mask_missing_anchor", False))
     audio_refine = bool(model_config.get("audio_refine", False))
+    audio_logit_blend = float(model_config.get("audio_logit_blend", audio_logit_blend))
     use_missing_token = bool(model_config.get("use_missing_token", True))
-    return new_config, audio_in_anchor, mask_missing_anchor, audio_refine, use_missing_token
+    return new_config, audio_in_anchor, mask_missing_anchor, audio_refine, audio_logit_blend, use_missing_token
 
 
-def test_missing(config, checkpoint_path: Path) -> Path:
+def test_missing(config, checkpoint_path: Path, audio_logit_blend: float = 0.30) -> Path:
     run_dir = checkpoint_path.parent
     output_dir = ensure_dir(run_dir / "test")
     scalers = load_pickle(run_dir / "scalers.pkl")
@@ -84,7 +87,11 @@ def test_missing(config, checkpoint_path: Path) -> Path:
         checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     except TypeError:
         checkpoint = torch.load(checkpoint_path, map_location=device)
-    config, audio_in_anchor, mask_missing_anchor, audio_refine, use_missing_token = apply_checkpoint_model_config_missing(config, checkpoint)
+    config, audio_in_anchor, mask_missing_anchor, audio_refine, audio_logit_blend, use_missing_token = apply_checkpoint_model_config_missing(
+        config,
+        checkpoint,
+        audio_logit_blend,
+    )
 
     print("[step] build test dataset from raw data paths")
     test_dataset = E2EMultimodalDataset(config, "test")
@@ -110,6 +117,7 @@ def test_missing(config, checkpoint_path: Path) -> Path:
         audio_in_anchor=audio_in_anchor,
         mask_missing_anchor=mask_missing_anchor,
         audio_refine=audio_refine,
+        audio_logit_blend=audio_logit_blend,
         use_missing_token=use_missing_token,
     ).to(device)
     model.load_state_dict(checkpoint["model_state_dict"])
@@ -166,6 +174,7 @@ def test_missing(config, checkpoint_path: Path) -> Path:
         "audio_in_anchor": bool(audio_in_anchor),
         "mask_missing_anchor": bool(mask_missing_anchor),
         "audio_refine": bool(audio_refine),
+        "audio_logit_blend": float(audio_logit_blend),
         "use_missing_token": bool(use_missing_token),
         "classification_report": joint_report,
         "intent_classification_report": intent_report,
@@ -201,7 +210,7 @@ def main() -> None:
         batch_size=args.batch_size,
         seed=args.seed,
     )
-    test_missing(config, checkpoint_path)
+    test_missing(config, checkpoint_path, audio_logit_blend=args.audio_logit_blend)
 
 
 if __name__ == "__main__":
