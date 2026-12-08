@@ -1,4 +1,30 @@
-# 代码说明（README）
+# 多模态意图与场景识别
+
+以 PyTorch Perceiver 为主干，融合手势、语音、文本、IMU 和场景视觉特征，输出意图、场景及联合类别。模型包含门控融合与可学习的缺失模态标记，实验脚本支持模态缺失、特征噪声和消融对比。
+
+## 数据与模型
+
+```text
+视频 / 音频 / 文本 / IMU → 时序对齐与特征缓存 → Perceiver 编码与门控融合
+                                           → 意图分类、场景分类、联合分类
+```
+
+仓库提供训练和评估入口。评估脚本可生成分类报告、混淆矩阵或逐样本预测，具体输出随评估入口而定。完整评估依赖外部原始数据、特征缓存和相应模型权重。
+
+## 训练与评估
+
+在 Python 环境中准备 PyTorch、NumPy、pandas 和 scikit-learn。需要重新抽取特征时，按 [特征提取模块](code/e2e_feature_pipeline.py) 和 [数据配置](code/e2e_config.py) 安装各模态依赖并准备数据目录。以下命令从仓库根目录运行，将路径替换为本机的数据、缓存及输出目录。
+
+```bash
+python code/train_missing.py --data-root /path/to/data --cache-dir /path/to/cache \
+  --output-dir runs --audio-in-anchor --audio-refine
+python code/test_missing.py --data-root /path/to/data --cache-dir /path/to/cache \
+  --checkpoint /path/to/best_model.pt
+```
+
+评估时使用训练生成的 `best_model.pt`，并保持特征缓存与所选实验条件一致。标准训练入口为 [train.py](code/train.py)，优化模型和缺失模态评估分别见 [e2e_models_missing.py](code/e2e_models_missing.py) 和 [test_missing.py](code/test_missing.py)。
+
+## 代码结构
 
 本项目按开发阶段分为三类代码：
 
